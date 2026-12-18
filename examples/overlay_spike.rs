@@ -1,7 +1,7 @@
 // Overlay fullscreen transparente + always-on-top con etiquetas UIA reales.
 // Solo lectura + preview dry-run por número: cero clics reales, sin red.
 // Escape cierra; F5/botón recarga UIA; Enter en la barra previsualiza.
-use egui::{Area, Color32, Id, Pos2, TextEdit};
+use egui::{Area, Color32, Id, Painter, Pos2, Stroke, TextEdit, Vec2};
 use skydive_clone::commands::Command;
 use skydive_clone::safety::{gate, Mode, StopFlag, Verdict};
 
@@ -19,6 +19,8 @@ struct Overlay {
     error: Option<String>,
     mensaje: Option<String>,
     stop: StopFlag,
+    barra_visible: bool,
+    icono_pos: Pos2,
 }
 
 impl Overlay {
@@ -29,6 +31,8 @@ impl Overlay {
             error: None,
             mensaje: None,
             stop: StopFlag::new(),
+            barra_visible: true,
+            icono_pos: Pos2::new(30.0, 700.0),
         };
         o.refrescar();
         o
@@ -91,6 +95,36 @@ impl Overlay {
     }
 }
 
+impl Overlay {
+    /// Ícono flotante (docs/ICON.md): círculo 44px con dos arcos = voz+salto.
+    /// Dibujado con Painter, sin assets; color según modo real (dry-run cian).
+    fn dibujar_icono(&mut self, ctx: &egui::Context) {
+        Area::new(Id::unique("sky-icono"))
+            .fixed_pos(self.icono_pos)
+            .order(egui::Order::Foreground)
+            .show(ctx, |ui| {
+                let (rect, resp) = ui.allocate_exact_size(Vec2::splat(44.0), egui::Sense::click_and_drag());
+                let color = Color32::from_hex("#5EEAD4").unwrap_or(Color32::CYAN); // dry-run
+                let p: Painter = ui.painter().clone();
+                p.circle_filled(rect.center(), 22.0, Color32::from_rgba_premultiplied(15, 23, 42, 217));
+                p.circle_stroke(rect.center(), 22.0, Stroke::new(1.0, color));
+                p.circle_stroke(rect.center(), 12.0, Stroke::new(2.0, color));
+                p.line_segment([rect.center() + Vec2::new(-5.0, 6.0), rect.center() + Vec2::new(5.0, 6.0)], Stroke::new(2.0, color));
+                if resp.dragged() {
+                    self.icono_pos += resp.drag_delta();
+                }
+                if resp.clicked() {
+                    self.barra_visible = !self.barra_visible;
+                }
+                if resp.double_clicked() {
+                    self.stop.stop();
+                    self.mensaje = Some("STOP: tarea detenida".into());
+                }
+                resp.on_hover_text("sky-rs · dry-run (click = barra, doble click = Stop)");
+            });
+    }
+}
+
 impl eframe::App for Overlay {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
@@ -103,6 +137,8 @@ impl eframe::App for Overlay {
 
         let mut actualizar = false;
         let mut enviar = false;
+        self.dibujar_icono(&ctx);
+        if self.barra_visible {
         Area::new(Id::unique("barra"))
             .fixed_pos(Pos2::new(8.0, 8.0))
             .order(egui::Order::Foreground)
@@ -124,6 +160,7 @@ impl eframe::App for Overlay {
                     ui.colored_label(Color32::RED, e);
                 }
             });
+        }
         if enviar {
             self.previsualizar();
         }

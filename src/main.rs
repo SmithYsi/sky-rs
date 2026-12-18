@@ -1,6 +1,6 @@
 use skydive_clone::provider::{ProviderConfig, ProviderKind};
 use skydive_clone::safety::{Mode, StopFlag};
-use skydive_clone::{capture, commands, input, planner, provider, safety, uia};
+use skydive_clone::{capture, commands, input, mcp, planner, provider, safety, uia, voice};
 
 fn flag<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
     args.windows(2).find(|w| w[0] == name).map(|w| w[1].as_str())
@@ -32,6 +32,8 @@ fn main() {
             println!("  plan --text \"<instruccion>\" [--provider P] [--model M] [--live]");
             println!("                                                     planner LLM -> pasos, gateados antes de ejecutar");
             println!("  connect --provider openrouter|nvidia|ollama|custom [--base-url U] [--key K] [--model M]");
+            println!("  voice-check --file <wav>                          valida WAV local 16k/mono/16bit (sin inferencia)");
+            println!("  mcp-serve                                        servidor MCP stdio para OpenCode (solo dry-run)");
             println!("Ejemplos: \"baja\", \"abrir Descargas\", \"click 100 200\", \"type hola\"");
         }
         "connect" => match cfg_from_args(&args) {
@@ -173,6 +175,17 @@ fn main() {
                 }
             }
         }
-        other => { eprintln!("comando desconocido: {other} (doctor|connect|run|shot|elements|click-num|plan)"); std::process::exit(2); }
+        "voice-check" => match flag(&args, "--file") {
+            Some(f) => match voice::voice_check(std::path::Path::new(f)) {
+                Ok(msg) => println!("{msg}"),
+                Err(e) => { eprintln!("{e}"); std::process::exit(1); }
+            },
+            None => { eprintln!("voice-check requiere --file <wav>"); std::process::exit(2); }
+        },
+        "mcp-serve" => match mcp::serve() {
+            Ok(()) => {}
+            Err(e) => { eprintln!("mcp-serve fallo: {e}"); std::process::exit(1); }
+        },
+        other => { eprintln!("comando desconocido: {other} (doctor|connect|run|shot|elements|click-num|plan|voice-check|mcp-serve)"); std::process::exit(2); }
     }
 }
