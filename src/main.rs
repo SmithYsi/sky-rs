@@ -1,6 +1,6 @@
 use skydive_clone::provider::{ProviderConfig, ProviderKind};
 use skydive_clone::safety::{Mode, StopFlag};
-use skydive_clone::{capture, commands, input, provider, safety, uia};
+use skydive_clone::{capture, commands, input, planner, provider, safety, uia};
 
 fn flag<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
     args.windows(2).find(|w| w[0] == name).map(|w| w[1].as_str())
@@ -29,6 +29,8 @@ fn main() {
             println!("  shot                                                captura PNG en memoria (no guarda archivo)");
             println!("  elements [--max N]                                lista controles de la ventana con foco (UIA, solo lectura)");
             println!("  click-num N [--live]                            clic en el control N de la lista (dry-run salvo --live)");
+            println!("  plan --text \"<instruccion>\" [--provider P] [--model M] [--live]");
+            println!("                                                     planner LLM -> pasos, gateados antes de ejecutar");
             println!("  connect --provider openrouter|nvidia|ollama|custom [--base-url U] [--key K] [--model M]");
             println!("Ejemplos: \"baja\", \"abrir Descargas\", \"click 100 200\", \"type hola\"");
         }
@@ -127,6 +129,47 @@ fn main() {
                 Err(e) => { eprintln!("{e}"); std::process::exit(1); }
             }
         }
-        other => { eprintln!("comando desconocido: {other} (doctor|connect|run|shot|elements|click-num)"); std::process::exit(2); }
+        "plan" => {
+            let instruction = match flag(&args, "--text") {
+                Some(t) => t.to_string(),
+                None => { eprintln!("falta --text \"<instruccion>\""); std::process::exit(2); }
+            };
+            // Sin modelo configurado: nunca se inventa una red. Los modelos
+            // gratuitos requieren nombre explicito (disponibilidad varia).
+            let cfg = match cfg_from_args(&args) {
+                Ok(c) if !c.model.is_empty() => c,
+                Ok(_) => { eprintln!("falta --model (elegi un modelo del proveedor)"); std::process::exit(2); }
+                Err(e) => { eprintln!("Config invalida: {e}"); std::process::exit(2); }
+            };
+            let mode = if has(&args, "--live") { Mode::Live } else { Mode::DryRun };
+            let stop = StopFlag::new();
+            let elements = uia::list_focused(40).unwrap_or_else(|e| {
+                eprintln!("UIA no disponible (se planea sin snapshot): {e}");
+                Vec::new()
+            });
+            let steps = match planner::plan(&cfg, &instruction, &elements) {
+                Ok(s) => s,
+                Err(e) => { eprintln!("plan fallo: {e}"); std::process::exit(1); }
+            };
+            let steps = if steps.len() > 20 { eprintln!("plan demasiado largo"); std::process::exit(1); } else { steps };
+            for c in steps {
+                match mode {
+                    Mode::DryRun => match safety::execute(&c, mode, &stop) {
+                        Ok(m) => println!("{m}"),
+                        Err(e) => { eprintln!("{e}"); break; }
+                    },
+                    Mode::Live => match safety::gate(&c, mode, &stop) {
+                        Ok(safety::Verdict::Allow) => match input::LiveInput::new().and_then(|mut li| li.apply(&c, &stop)) {
+                            Ok(m) => println!("{m}"),
+                            Err(e) => { eprintln!("{e}"); break; }
+                        },
+                        Ok(safety::Verdict::NeedsConfirm(r)) => { eprintln!("REQUIERE CONFIRMACION: {r}"); break; }
+                        Ok(safety::Verdict::Blocked(r)) => { eprintln!("BLOQUEADO: {r}"); break; }
+                        Err(e) => { eprintln!("{e}"); break; }
+                    },
+                }
+            }
+        }
+        other => { eprintln!("comando desconocido: {other} (doctor|connect|run|shot|elements|click-num|plan)"); std::process::exit(2); }
     }
 }
