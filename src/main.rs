@@ -1,6 +1,6 @@
 use skydive_clone::provider::{ProviderConfig, ProviderKind};
 use skydive_clone::safety::{Mode, StopFlag};
-use skydive_clone::{capture, commands, input, mcp, planner, provider, safety, uia, voice};
+use skydive_clone::{capture, commands, input, mcp, planner, provider, safety, uia, voice, watchdog};
 
 fn flag<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
     args.windows(2).find(|w| w[0] == name).map(|w| w[1].as_str())
@@ -34,6 +34,8 @@ fn main() {
             println!("  connect --provider openrouter|nvidia|ollama|custom [--base-url U] [--key K] [--model M]");
             println!("  voice-check --file <wav>                          valida WAV local 16k/mono/16bit (sin inferencia)");
             println!("  mcp-serve                                        servidor MCP stdio para OpenCode (solo dry-run)");
+            println!("  watchdog-demo <ms>...                            simula Escape en esos ms y muestra el estado (Fase 7)");
+            println!("Parada de emergencia (Fase 7): doble Escape en <=600 ms o timeout de 15 min detiene la sesion.");
             println!("Ejemplos: \"baja\", \"abrir Descargas\", \"click 100 200\", \"type hola\"");
         }
         "connect" => match cfg_from_args(&args) {
@@ -186,6 +188,19 @@ fn main() {
             Ok(()) => {}
             Err(e) => { eprintln!("mcp-serve fallo: {e}"); std::process::exit(1); }
         },
-        other => { eprintln!("comando desconocido: {other} (doctor|connect|run|shot|elements|click-num|plan|voice-check|mcp-serve)"); std::process::exit(2); }
+        "watchdog-demo" => {
+            let offsets: Vec<u64> = args[1..].iter().filter_map(|s| s.parse().ok()).collect();
+            if offsets.is_empty() { eprintln!("uso: watchdog-demo <ms>... (ej. 0 400)"); std::process::exit(2); }
+            let base = std::time::Instant::now();
+            let mut w = watchdog::EscWatcher::new();
+            let mut state = watchdog::EscState::Armed;
+            for ms in offsets {
+                state = w.press(base + std::time::Duration::from_millis(ms));
+                println!("Escape en +{ms} ms -> {state:?}");
+                if state == watchdog::EscState::Stopped { break; }
+            }
+            println!("resultado: {state:?}");
+        }
+        other => { eprintln!("comando desconocido: {other} (doctor|connect|run|shot|elements|click-num|plan|voice-check|mcp-serve|watchdog-demo)"); std::process::exit(2); }
     }
 }

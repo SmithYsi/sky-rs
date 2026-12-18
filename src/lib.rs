@@ -7,3 +7,4 @@ pub mod uia;
 pub mod planner;
 pub mod mcp;
 pub mod voice;
+pub mod watchdog;
