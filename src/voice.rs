@@ -101,6 +101,12 @@ pub fn voice_check(file: &Path) -> Result<String, String> {
     ))
 }
 
+/// Frontera de transcripcion local (Whisper offline, sin nube).
+/// shortcut: motor de inferencia pendiente (whisper-rs o candle-transformers).
+pub fn transcribe(_cfg: &VoiceConfig, _wav: &WavAudio) -> Result<String, String> {
+    Err("Voz local no disponible aún: motor Whisper pendiente (modo 100% local, sin nube)".into())
+}
+
 #[cfg(test)]
 fn wav_bytes(sample_count: usize) -> Vec<u8> {
     let data_len = sample_count * 2;
@@ -209,5 +215,14 @@ mod tests {
         let cfg = VoiceConfig::new("no/existe.ggml");
         assert!(cfg.validate().is_err());
         assert_eq!(cfg.model_path, PathBuf::from("no/existe.ggml"));
+    }
+
+    #[test]
+    fn transcribe_reports_local_engine_pending() {
+        let cfg = VoiceConfig::new("modelo.bin");
+        let wav = parse_wav(&wav_bytes(16)).unwrap();
+        let err = transcribe(&cfg, &wav).unwrap_err();
+        assert!(err.contains("Voz local no disponible"), "{err}");
+        assert!(err.contains("sin nube"), "{err}");
     }
 }

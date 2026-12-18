@@ -1,6 +1,6 @@
 use skydive_clone::provider::{ProviderConfig, ProviderKind};
 use skydive_clone::safety::{Mode, StopFlag};
-use skydive_clone::{capture, commands, input, mcp, planner, provider, safety, uia, voice, watchdog};
+use skydive_clone::{capture, commands, input, planner, provider, safety, uia, voice, watchdog};
 
 fn flag<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
     args.windows(2).find(|w| w[0] == name).map(|w| w[1].as_str())
@@ -22,7 +22,7 @@ fn main() {
     let cmd = args.first().map(String::as_str).unwrap_or("doctor");
     match cmd {
         "doctor" => {
-            println!("skydive-clone v0.1.0 (Fase 1: nucleo, dry-run)");
+            println!("skydive-clone v0.1.0 (local, dry-run por defecto)");
             println!("OS: {}", std::env::consts::OS);
             println!("Uso:");
             println!("  run [--live] --text \"<orden o comando>\"   (por defecto: dry-run, no toca nada)");
@@ -33,9 +33,8 @@ fn main() {
             println!("                                                     planner LLM -> pasos, gateados antes de ejecutar");
             println!("  connect --provider openrouter|nvidia|ollama|custom [--base-url U] [--key K] [--model M]");
             println!("  voice-check --file <wav>                          valida WAV local 16k/mono/16bit (sin inferencia)");
-            println!("  mcp-serve                                        servidor MCP stdio para OpenCode (solo dry-run)");
-            println!("  watchdog-demo <ms>...                            simula Escape en esos ms y muestra el estado (Fase 7)");
-            println!("Parada de emergencia (Fase 7): doble Escape en <=600 ms o timeout de 15 min detiene la sesion.");
+            println!("  watchdog-demo <ms>...                            simula Escape en esos ms y muestra el estado");
+            println!("Parada de emergencia: doble Escape en <=600 ms o timeout de 15 min detiene la sesion.");
             println!("Ejemplos: \"baja\", \"abrir Descargas\", \"click 100 200\", \"type hola\"");
         }
         "connect" => match cfg_from_args(&args) {
@@ -88,7 +87,7 @@ fn main() {
                 }
                 None => {
                     println!("Sin comando local para: {text:?}");
-                    println!("En Fase 1 solo hay builtin/parser. El planner con modelo (OpenRouter/Ollama/NVIDIA o MCP OpenCode) llega en Fase 2.");
+                    println!("API no conectada a este proyecto. Usá 'connect' o 'plan --provider <P> --model <M>' cuando configures una IA local o externa.");
                 }
             }
         }
@@ -142,7 +141,7 @@ fn main() {
             // gratuitos requieren nombre explicito (disponibilidad varia).
             let cfg = match cfg_from_args(&args) {
                 Ok(c) if !c.model.is_empty() => c,
-                Ok(_) => { eprintln!("falta --model (elegi un modelo del proveedor)"); std::process::exit(2); }
+                Ok(_) => { eprintln!("API no conectada a este proyecto: falta --model (elegi un modelo con connect)"); std::process::exit(2); }
                 Err(e) => { eprintln!("Config invalida: {e}"); std::process::exit(2); }
             };
             let mode = if has(&args, "--live") { Mode::Live } else { Mode::DryRun };
@@ -184,10 +183,6 @@ fn main() {
             },
             None => { eprintln!("voice-check requiere --file <wav>"); std::process::exit(2); }
         },
-        "mcp-serve" => match mcp::serve() {
-            Ok(()) => {}
-            Err(e) => { eprintln!("mcp-serve fallo: {e}"); std::process::exit(1); }
-        },
         "watchdog-demo" => {
             let offsets: Vec<u64> = args[1..].iter().filter_map(|s| s.parse().ok()).collect();
             if offsets.is_empty() { eprintln!("uso: watchdog-demo <ms>... (ej. 0 400)"); std::process::exit(2); }
@@ -201,6 +196,6 @@ fn main() {
             }
             println!("resultado: {state:?}");
         }
-        other => { eprintln!("comando desconocido: {other} (doctor|connect|run|shot|elements|click-num|plan|voice-check|mcp-serve|watchdog-demo)"); std::process::exit(2); }
+        other => { eprintln!("comando desconocido: {other} (doctor|connect|run|shot|elements|click-num|plan|voice-check|watchdog-demo)"); std::process::exit(2); }
     }
 }

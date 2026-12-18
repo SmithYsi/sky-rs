@@ -1,8 +1,8 @@
-//! Safety-gate UNICO para todos los caminos (voz, texto, CLI, MCP futuro):
+//! Safety-gate UNICO para todos los caminos (voz, texto, CLI, overlay):
 //! dry-run por defecto, confirmacion para acciones sensibles, bloqueo
 //! destructivo, y chequeo de parada antes de CUALQUIER ejecucion.
-//! Nota honesta: el hook global Esc x2 llega con la ventana egui; hoy el
-//! StopFlag es programatico (tests/MCP) y en CLI corta comandos individuales.
+//! Nota honesta: el hook global Esc x2 nativo sigue pendiente; el overlay
+//! egui ya integra EscWatcher + SessionDeadline y StopFlag corta comandos.
 
 use crate::commands::Command;
 use std::sync::atomic::{AtomicBool, Ordering};

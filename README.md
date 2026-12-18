@@ -27,15 +27,18 @@ inspirado en las ideas de `saadkamal/opensky` y `Anil-matcha/open-skydive`
 - overlay egui (`examples/overlay_spike`): spike aprobado en revisión y
   probado en runtime; se está integrando con etiquetas UIA reales.
 
-- `watchdog` (Fase 7): doble Escape en <=600 ms y timeout de 15 min
+- `watchdog`: doble Escape en <=600 ms y timeout de 15 min
   detienen la sesión; cableado al overlay (shortcut: sin hook global nativo).
-- Fase 8: manifiesto `asInvoker`/`PerMonitorV2` y `scripts/release.ps1`
+- Empaquetado: manifiesto `asInvoker`/`PerMonitorV2` y `scripts/release.ps1`
   con SHA256SUMS. Voz: parser WAV local sin inferencia (shortcut).
-- MCP registrado en OpenCode como `sky-rs` (tools: elements,
-  screenshot_info, preview_click, speak) — solo dry-run.
+- Modo 100% local: se dio de baja la integración MCP con OpenCode. La opción
+  de proveedor (`connect` / `plan`) sigue disponible si conectás una IA
+  local o externa.
 
-Todavía no hay: hook global nativo de Escape, motor Whisper, firma del
-instalador ni modo live desde el overlay. Ver `ROADMAP.md`.
+Todavía no hay: hook global nativo de Escape, motor Whisper (la función
+`voice::transcribe` devuelve `"Voz local no disponible aún"`) ni firma del
+instalador. El overlay ya incluye toggle `DRY-RUN` ↔ `LIVE` con confirmación
+explícita por clic. Ver `ROADMAP.md`.
 
 ## Uso
 
@@ -54,6 +57,6 @@ cargo run -- connect --provider openrouter --model "<modelo gratis con vision>"
 
 ## Roadmap
 
-1. Fase 1: captura + UI Automation por número + ejecutor Windows real + overlay.
-2. Fase 2: planner con modelo (OpenRouter/NVIDIA/Ollama) y voz local Whisper.
-3. Fase 3: servidor MCP local para OpenCode (consume tokens de la sesión).
+1. Núcleo: captura + UI Automation por número + ejecutor Windows real + overlay.
+2. Planner con modelo (OpenRouter/NVIDIA/Ollama) y voz local Whisper.
+3. Robustez UX: hook global Esc×2 nativo y firma del instalador.
