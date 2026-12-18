@@ -1,0 +1,51 @@
+# skydive-clone (Fase 1)
+
+Clon tipo OpenAI **Skydive** en Rust puro, Windows primero. Código nuevo,
+inspirado en las ideas de `saadkamal/opensky` y `Anil-matcha/open-skydive`
+(ambos MIT; acá no se copia código).
+
+## Estado: Fase 1 — núcleo + loop de revisión
+
+- `commands`: parser estricto del protocolo (`click x y`, `type ...`) y
+  comandos locales sin IA en español (`baja`, `abrir ...`, `etiqueta ...`).
+- `safety`: gate ÚNICO para dry-run y live (también chequea adentro del
+  ejecutor): confirmación para enviar/borrar/pagar, bloqueo destructivo
+  con espacios normalizados, StopFlag programático. El overlay egui ya
+  cierra con Escape (en su ventana); el hook global Esc×2 todavía no
+  existe, no se promete.
+- `input`: ejecutor REAL vía enigo/SendInput, solo tras pasar el gate.
+  `run` sin `--live` nunca toca mouse/teclado.
+- `capture` (`shot`): captura PNG en memoria (xcap/DXGI); no guarda nada
+  en disco. La ejecuta solo quien corre el comando CLI explícito.
+- `provider`: OpenRouter / NVIDIA / Ollama / custom OpenAI-compatible, con
+  `connect` real (`GET /models`) que responde "no se puede conectar: ..."
+  si falla. HTTPS obligatorio con key (salvo localhost); `Debug` redacta
+  la key. Ojo: `/models` OK ≠ inferencia OK.
+
+- `uia` (`elements`): lista numerada de controles de la ventana con foco
+  (solo lectura; campos contraseña enmascarados fail-closed).
+- overlay egui (`examples/overlay_spike`): spike aprobado en revisión y
+  probado en runtime; se está integrando con etiquetas UIA reales.
+
+Todavía no hay: clic por número, voz Whisper ni MCP. Siguientes pasos.
+
+## Uso
+
+```powershell
+cargo test
+cargo run -- doctor
+cargo run -- run --text "baja"                  # dry-run: no toca nada
+cargo run -- run --text "click 100 200"
+cargo run -- shot                                   # captura en memoria, sin archivo
+cargo run -- elements --max 20                      # controles UIA numerados (solo lectura)
+cargo run --example overlay_spike                   # overlay egui (DRY-RUN, Escape cierra)
+cargo run -- connect --provider ollama --model qwen3-vl:2b
+$env:OPENROUTER_API_KEY="sk-or-..."             # nunca commitear keys
+cargo run -- connect --provider openrouter --model "<modelo gratis con vision>"
+```
+
+## Roadmap
+
+1. Fase 1: captura + UI Automation por número + ejecutor Windows real + overlay.
+2. Fase 2: planner con modelo (OpenRouter/NVIDIA/Ollama) y voz local Whisper.
+3. Fase 3: servidor MCP local para OpenCode (consume tokens de la sesión).
