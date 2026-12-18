@@ -104,7 +104,12 @@ impl Overlay {
             .order(egui::Order::Foreground)
             .show(ctx, |ui| {
                 let (rect, resp) = ui.allocate_exact_size(Vec2::splat(44.0), egui::Sense::click_and_drag());
-                let color = Color32::from_hex("#5EEAD4").unwrap_or(Color32::CYAN); // dry-run
+                // ICON.md: cian=dry-run, gris=detenido (ámbar sería live real).
+                let color = if self.stop.stopped() {
+                    Color32::from_hex("#94A3B8").unwrap_or(Color32::GRAY)
+                } else {
+                    Color32::from_hex("#5EEAD4").unwrap_or(Color32::CYAN)
+                };
                 let p: Painter = ui.painter().clone();
                 p.circle_filled(rect.center(), 22.0, Color32::from_rgba_premultiplied(15, 23, 42, 217));
                 p.circle_stroke(rect.center(), 22.0, Stroke::new(1.0, color));
@@ -113,14 +118,13 @@ impl Overlay {
                 if resp.dragged() {
                     self.icono_pos += resp.drag_delta();
                 }
-                if resp.clicked() {
-                    self.barra_visible = !self.barra_visible;
-                }
                 if resp.double_clicked() {
                     self.stop.stop();
                     self.mensaje = Some("STOP: tarea detenida".into());
+                } else if resp.clicked() {
+                    self.barra_visible = !self.barra_visible;
                 }
-                resp.on_hover_text("sky-rs · dry-run (click = barra, doble click = Stop)");
+                resp.on_hover_text("sky-rs · dry-run (Enter = número, F5 = actualizar)");
             });
     }
 }

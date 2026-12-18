@@ -76,22 +76,23 @@ fn call_tool(name: &str, args: &Value) -> Result<Value, String> {
             let items = uia::list_focused(max)?;
             // gate sobre la lista completa: un StopFlag detenido bloquea la tool.
             safety::gate(&Command::Done, safety::Mode::DryRun, &stop)?;
+            // NUNMAS nombre: es dato no confiable (inyeccion/secretos).
+            // Formato MCP estandar (content[].text) para que OpenCode lo lea.
             let elements: Vec<Value> = items.iter().map(|i| json!({
                 "index": i.index,
-                "name": i.name,
                 "control_type": i.control_type,
                 "click_point": i.click_point,
                 "enabled": i.enabled,
                 "is_password": i.is_password,
             })).collect();
-            Ok(json!({ "elements": elements }))
+            Ok(text_result(serde_json::to_string(&elements).unwrap_or_default()))
         }
         "screenshot_info" => {
             no_extra(args, &[])?;
             safety::gate(&Command::Done, safety::Mode::DryRun, &stop)?;
             let s = capture::capture_primary_png()?;
             // Solo metadata: el PNG (s.png) NUNCA sale del proceso.
-            Ok(json!({ "width": s.width, "height": s.height, "bytes": s.png.len() }))
+            Ok(text_result(format!("{}x{} — {} bytes PNG (imagen NO incluida)", s.width, s.height, s.png.len())))
         }
         "preview_click" => {
             no_extra(args, &["index", "max"])?;
@@ -208,6 +209,25 @@ mod tests {
             r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"shell","arguments":{}}}"#,
         )).unwrap();
         assert_eq!(r["error"]["code"], -32602);
+    }
+
+    #[test]
+    fn results_son_contenido_mcp_y_sin_nombres() {
+        // Bug detectado en vivo: OpenCode/Code Mode no interpretaba un
+        // `result` crudo; debe ser content[].text (MCP estandar).
+        let r: Value = serde_json::from_str(&handle_request(
+            r#"{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"screenshot_info","arguments":{}}}"#,
+        )).unwrap();
+        let text = r["result"]["content"][0]["text"].as_str().unwrap();
+        assert!(text.contains("PNG"), "text: {text}");
+        assert!(r["result"]["bytes"].is_null(), "no debe haber JSON crudo");
+        // La tool elements NUNCA expone el name (dato no confiable).
+        let r: Value = serde_json::from_str(&handle_request(
+            r#"{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"elements","arguments":{"max":5}}}"#,
+        )).unwrap();
+        let text = r["result"]["content"][0]["text"].as_str().unwrap();
+        assert!(!text.contains("\"name\""), "elements filtro nombre: {text}");
+        assert!(text.contains("control_type"));
     }
 
     #[test]
