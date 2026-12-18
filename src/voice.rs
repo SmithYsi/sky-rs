@@ -52,6 +52,8 @@ pub fn parse_wav(bytes: &[u8]) -> Result<WavAudio, String> {
     if bytes.len() < 44 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
         return Err("WAV invalido: falta cabecera RIFF/WAVE".into());
     }
+    // Siempre 12: con `WAVEfmt ` pegado el id fmt  empieza en 12; con los
+    // chunks estandar `WAVE` + `fmt ` tambien empieza en 12.
     let mut pos = 12usize;
     let mut fmt: Option<(u16, u16, u32, u16)> = None; // (audio_fmt, channels, rate, bits)
     let mut data: Option<&[u8]> = None;
@@ -62,7 +64,11 @@ pub fn parse_wav(bytes: &[u8]) -> Result<WavAudio, String> {
         let end = start.saturating_add(len).min(bytes.len());
         if id == b"fmt " {
             if end < start + 16 { return Err("WAV invalido: fmt truncado".into()); }
-            let b = &bytes[start..];
+            // `start` ya apunta al PAYLOAD del chunk fmt (los 8 bytes de
+            // id+len se consumieron arriba). Leer desde `bytes[start..]`
+            // hacia atras daba "0 canales" con un WAV perfectamente valido.
+            let b = &bytes[start..end];
+            if b.len() < 16 { return Err("WAV invalido: fmt truncado".into()); }
             fmt = Some((u16le(&b[0..2]), u16le(&b[2..4]), u32le(&b[4..8]), u16le(&b[14..16])));
         } else if id == b"data" {
             data = Some(&bytes[start..end]);
@@ -126,6 +132,41 @@ mod tests {
         assert_eq!(wav.channels, 1);
         assert_eq!(wav.samples.len(), 32_000);
         assert_eq!(wav.duration_secs(), 2.0);
+    }
+
+    #[test]
+    fn acepta_chunks_separados_wave_fmt() {
+        // Caso real (scripts/make-tone.ps1): "WAVE" + "fmt " por separado.
+        // Antes daba "WAV no mono (0 canales)" aunque el archivo es valido.
+        let mut sep = Vec::new();
+        sep.extend_from_slice(b"RIFF");
+        sep.extend_from_slice(&(36u32 + 32).to_le_bytes());
+        sep.extend_from_slice(b"WAVE");
+        sep.extend_from_slice(b"fmt ");
+        sep.extend_from_slice(&16u32.to_le_bytes());
+        sep.extend_from_slice(&1u16.to_le_bytes());
+        sep.extend_from_slice(&1u16.to_le_bytes());
+        sep.extend_from_slice(&SAMPLE_RATE.to_le_bytes());
+        sep.extend_from_slice(&(SAMPLE_RATE * 2).to_le_bytes());
+        sep.extend_from_slice(&2u16.to_le_bytes());
+        sep.extend_from_slice(&16u16.to_le_bytes());
+        sep.extend_from_slice(b"data");
+        sep.extend_from_slice(&32u32.to_le_bytes());
+        sep.extend_from_slice(&[0u8; 32]);
+        let wav = parse_wav(&sep).unwrap();
+        assert_eq!(wav.channels, 1);
+        assert_eq!(wav.samples.len(), 16);
+    }
+
+    #[test]
+    fn parser_real_del_archivo_generado() {
+        // Prueba funcional: si scripts/make-tone.ps1 corrio, el WAV real
+        // debe dar 1 canal y 32000 muestras (2s @16kHz).
+        if let Ok(bytes) = std::fs::read("test-tone.wav") {
+            let wav = parse_wav(&bytes).unwrap_or_else(|e| panic!("WAV real rechazado: {e}"));
+            assert_eq!(wav.channels, 1);
+            assert_eq!(wav.samples.len(), 32_000);
+        }
     }
 
     #[test]

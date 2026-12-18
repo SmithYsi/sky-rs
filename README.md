@@ -27,7 +27,15 @@ inspirado en las ideas de `saadkamal/opensky` y `Anil-matcha/open-skydive`
 - overlay egui (`examples/overlay_spike`): spike aprobado en revisión y
   probado en runtime; se está integrando con etiquetas UIA reales.
 
-Todavía no hay: clic por número, voz Whisper ni MCP. Siguientes pasos.
+- `watchdog` (Fase 7): doble Escape en <=600 ms y timeout de 15 min
+  detienen la sesión; cableado al overlay (shortcut: sin hook global nativo).
+- Fase 8: manifiesto `asInvoker`/`PerMonitorV2` y `scripts/release.ps1`
+  con SHA256SUMS. Voz: parser WAV local sin inferencia (shortcut).
+- MCP registrado en OpenCode como `sky-rs` (tools: elements,
+  screenshot_info, preview_click, speak) — solo dry-run.
+
+Todavía no hay: hook global nativo de Escape, motor Whisper, firma del
+instalador ni modo live desde el overlay. Ver `ROADMAP.md`.
 
 ## Uso
 

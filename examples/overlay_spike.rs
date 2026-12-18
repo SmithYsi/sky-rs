@@ -19,6 +19,9 @@ struct Overlay {
     error: Option<String>,
     mensaje: Option<String>,
     stop: StopFlag,
+    /// Doble Escape real en <=600 ms detiene la sesion (Fase 7).
+    esc: skydive_clone::watchdog::EscWatcher,
+    deadline: skydive_clone::watchdog::SessionDeadline,
     barra_visible: bool,
     icono_pos: Pos2,
 }
@@ -31,6 +34,8 @@ impl Overlay {
             error: None,
             mensaje: None,
             stop: StopFlag::new(),
+            esc: skydive_clone::watchdog::EscWatcher::new(),
+            deadline: skydive_clone::watchdog::SessionDeadline::new(std::time::Duration::from_secs(15 * 60)),
             barra_visible: true,
             icono_pos: Pos2::new(30.0, 700.0),
         };
@@ -133,6 +138,15 @@ impl eframe::App for Overlay {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            // 1er Escape: arma; 2do en <=600ms: Stop real. Cerrar siempre.
+            let now = std::time::Instant::now();
+            let (state, expired) = skydive_clone::watchdog::check_both(
+                &mut self.esc, &self.deadline, || now,
+            );
+            if state == skydive_clone::watchdog::EscState::Stopped || expired {
+                if !self.stop.stopped() { self.stop.stop(); }
+                self.mensaje = Some("STOP: doble Escape / timeout".into());
+            }
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
         if ctx.input(|i| i.key_pressed(egui::Key::F5)) {
