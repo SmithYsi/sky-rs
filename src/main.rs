@@ -152,9 +152,12 @@ fn main() {
                 Err(e) => { eprintln!("plan fallo: {e}"); std::process::exit(1); }
             };
             let steps = if steps.len() > 20 { eprintln!("plan demasiado largo"); std::process::exit(1); } else { steps };
+            // Fail-closed: solo se pueden clickear puntos de la lista UIA
+            // vigente, aunque el modelo invente coordenadas.
+            safety::allow_points(elements.iter().filter_map(|i| i.click_point).collect());
             for c in steps {
                 match mode {
-                    Mode::DryRun => match safety::execute(&c, mode, &stop) {
+                    Mode::DryRun => match safety::point_allowed(&c).and_then(|_| safety::execute(&c, mode, &stop)) {
                         Ok(m) => println!("{m}"),
                         Err(e) => { eprintln!("{e}"); break; }
                     },

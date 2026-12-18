@@ -16,6 +16,7 @@ impl LiveInput {
     }
 
     pub fn apply(&mut self, cmd: &Command, stop: &StopFlag) -> Result<String, String> {
+        crate::safety::point_allowed(cmd)?;
         match crate::safety::gate(cmd, Mode::Live, stop)? {
             Verdict::Allow => {}
             Verdict::NeedsConfirm(r) => return Err(format!("REQUIERE CONFIRMACION: {r}")),

@@ -68,7 +68,33 @@ pub fn gate(cmd: &Command, mode: Mode, stop: &StopFlag) -> Result<Verdict, Strin
     if stop.stopped() {
         return Err("detenido (StopFlag)".into());
     }
+    // Clics/movimientos arbitrarios (ej. generados por un LLM) necesitan
+    // una lista blanca de puntos. Fijar puntos desde UIA con `allow_point`.
     Ok(check(cmd, mode))
+}
+
+static ALLOWED_POINTS: std::sync::OnceLock<std::sync::Mutex<Vec<(i32, i32)>>> = std::sync::OnceLock::new();
+
+fn points() -> &'static std::sync::Mutex<Vec<(i32, i32)>> {
+    ALLOWED_POINTS.get_or_init(|| std::sync::Mutex::new(Vec::new()))
+}
+
+/// Publica los puntos validos de la lista UIA vigente. Llamar antes de
+/// ejecutar un plan. Puntos vacios = no se permite ningun click.
+pub fn allow_points(pts: Vec<(i32, i32)>) {
+    *points().lock().unwrap_or_else(|e| e.into_inner()) = pts;
+}
+
+/// Valida que un Click/Move este dentro de la lista blanca UIA.
+pub fn point_allowed(cmd: &Command) -> Result<(), String> {
+    let (x, y) = match cmd {
+        Command::Click { x, y, .. } | Command::Move { x, y } => (*x, *y),
+        _ => return Ok(()),
+    };
+    let pts = points().lock().unwrap_or_else(|e| e.into_inner());
+    if pts.contains(&(x, y)) { Ok(()) } else {
+        Err(format!("clic/movimiento fuera de la lista UIA vigente: ({x},{y})"))
+    }
 }
 
 /// Ejecutor dry-run (simula). En Live el caller usa `gate` + input::apply,
@@ -96,6 +122,13 @@ mod tests {
         assert!(matches!(check(&Command::Open { target: "enviar correo".into() }, Mode::Live), Verdict::NeedsConfirm(_)));
         assert!(matches!(check(&Command::Label { text: "pay now".into() }, Mode::Live), Verdict::NeedsConfirm(_)));
         assert_eq!(check(&Command::Scroll { dx: 0, dy: -3 }, Mode::DryRun), Verdict::Allow);
+    }
+    #[test]
+    fn clicks_solo_sobre_puntos_uia() {
+        allow_points(vec![(10, 20)]);
+        assert!(point_allowed(&Command::Click { x: 10, y: 20, double: false }).is_ok());
+        assert!(point_allowed(&Command::Click { x: 999, y: 20, double: false }).is_err());
+        assert!(point_allowed(&Command::Scroll { dx: 0, dy: -3 }).is_ok());
     }
     #[test]
     fn stop_flag_corta_ambos_modos() {
