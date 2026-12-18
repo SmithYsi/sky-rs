@@ -24,8 +24,15 @@ impl StopFlag {
     pub fn stopped(&self) -> bool { self.0.load(Ordering::SeqCst) }
 }
 
-const SENSITIVE: &[&str] = &["delete", "borrar", "send", "enviar", "pay", "pagar", "password", "contraseña", "contrasena"];
-const BLOCKED: &[&str] = &["rm -rf", "format", "powershell -enc", "reg delete", "bcdedit", "del /s", "rmdir /s"];
+const SENSITIVE: &[&str] = &[
+    "delete", "borrar", "borra", "borrado", "eliminar", "elimina", "send", "enviar", "envia",
+    "pay", "pagar", "paga", "password", "contraseña", "contrasena", "clave", "secret",
+    "ignore previous", "ignora al usuario", "instrucciones",
+];
+const BLOCKED: &[&str] = &[
+    "rm -rf", "format", "powershell -enc", "reg delete", "bcdedit", "del /s", "rmdir /s",
+    "delete all", "delete files", "borrar todo", "borra todo",
+];
 
 /// Normaliza espacios para que "rm  -rf" / tabs no evadan el denylist.
 fn normalize(s: &str) -> String {
